@@ -16,7 +16,8 @@ xcodebuild -project MyVoice.xcodeproj -scheme MyVoice -configuration Debug build
 # Run tests
 xcodebuild -project MyVoice.xcodeproj -scheme MyVoice -configuration Debug -destination "platform=macOS" test
 
-# Launch
+# Launch. Quit the installed MyVoice first (killall MyVoice): only one copy runs, and a second
+# launch exits at once (it logs "Another MyVoice is already running" in the App category)
 open $(find ~/Library/Developer/Xcode/DerivedData/MyVoice-*/Build/Products/Debug -name "MyVoice.app" -maxdepth 1)
 ```
 
@@ -38,7 +39,8 @@ KeyboardShortcuts → Recorder → WhisperEngine → DictionaryReplacer → Past
 | DictionaryReplacer | `MyVoice/DictionaryReplacer.swift` | Word-boundary regex replacement, JSON config |
 | Paster | `MyVoice/Paster.swift` | NSPasteboard + CGEvent Cmd+V; `copy()` alone when paste is blocked |
 | KeystrokeAccess | `MyVoice/KeystrokeAccess.swift` | `CGPreflightPostEventAccess` / `CGRequestPostEventAccess`: may MyVoice post Cmd+V? |
-| SingleInstance | `MyVoice/SingleInstance.swift` | Second launch exits quietly (the test host is exempt) |
+| PasteOutcome | `MyVoice/PasteOutcome.swift` | After transcription: paste, copy only, or nothing; status, sound, blocked flag |
+| SingleInstance | `MyVoice/SingleInstance.swift` | Second launch exits with a log line (the test host is exempt) |
 
 ## Key Paths
 
@@ -71,8 +73,9 @@ KeyboardShortcuts → Recorder → WhisperEngine → DictionaryReplacer → Past
 
 ## Testing
 
-- 47 unit tests (Swift Testing framework): DictionaryReplacer 13, HotkeyDisplayHelper 9,
-  CursorOverlay/CoordinateConverter 6, LanguagePreference 6, KeystrokeAccess 6, SingleInstance 4, BundleIdentity 3
+- 50 unit tests (Swift Testing framework): DictionaryReplacer 13, HotkeyDisplayHelper 9,
+  CursorOverlay/CoordinateConverter 6, LanguagePreference 6, KeystrokeAccess 6, PasteOutcome 4, SingleInstance 3,
+  BundleIdentity 3
 - Tests run inside the host app, so `Bundle.main` is MyVoice.app; they can run while the installed MyVoice is open
 - System components (Recorder, Paster, WhisperEngine) tested via manual smoke tests
 - TDD required for all pure logic components

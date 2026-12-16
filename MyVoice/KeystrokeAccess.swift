@@ -2,12 +2,12 @@ import CoreGraphics
 
 /// Whether MyVoice may post the synthetic Cmd+V that pastes a dictation.
 ///
-/// Since macOS 27.3 posting key events is its own permission (kTCCServicePostEvent), shown under
-/// Privacy & Security → System & App Protection Override. Without it `CGEvent.post` drops the
-/// keystroke silently. An app has to ask for it with `CGRequestPostEventAccess()`; that is what
-/// lists it there under its bundle identifier. A permission added by hand in that pane is stored
-/// by file path and did not satisfy the check (2026-12-16). macOS applies a new grant only after
-/// the app restarts.
+/// Posting key events needs kTCCServicePostEvent; without it `CGEvent.post` drops the keystroke
+/// silently. On macOS 27.3 a self-built app cannot get it (2026-12-16): an entry added by hand under
+/// Privacy & Security → System & App Protection Override is stored by file path and does not
+/// satisfy the check, and `CGRequestPostEventAccess()` is refused without a prompt. Grants made
+/// before 27.3 still work. MyVoice still asks once per launch, in case a later macOS lets it.
+/// macOS applies a new grant only after the app restarts.
 struct KeystrokeAccess {
     enum State: Equatable {
         case granted
@@ -30,6 +30,5 @@ struct KeystrokeAccess {
         preflight() ? .granted : .missing
     }
 
-    static let blockedHelp =
-        "Allow MyVoice in System Settings → Privacy & Security → System & App Protection Override, then restart MyVoice."
+    static let blockedHelp = "macOS 27.3 doesn't let MyVoice press ⌘V. No setting changes that yet."
 }

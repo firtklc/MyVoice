@@ -45,6 +45,22 @@ Don't iterate through wrong approaches. 15 minutes of research saves hours of de
 - `NSEvent.addGlobalMonitorForEvents` → Input Monitoring
 - `CGEvent.tapCreate` → Accessibility
 - AppleScript `System Events` → Automation
+- **Synthetic keystrokes** (`CGEvent.post`) → `kTCCServicePostEvent`. Check with `CGPreflightPostEventAccess()`,
+  not `AXIsProcessTrusted()`: the two can disagree, and a denied post is dropped with no error. Fail visibly.
+- **macOS 27.3** moved control of other apps to Privacy & Security → System & App Protection Override. An app added
+  there by hand is stored by file path (`client_type=1`), which does not satisfy PostEvent for a bundled app.
+  `CGRequestPostEventAccess()` is refused without a prompt unless the app has Apple's
+  `com.apple.developer.assistive-technology` entitlement. Grants made before 27.3 (stored by bundle ID) keep working.
+  Diagnose with `/usr/bin/log show --info` on subsystem `com.apple.accessibility.per-app-access` and tccd
+  (`kTCCServicePostEvent`). In zsh, bare `log` is a shell builtin.
+
+### Bundle identity
+
+- A custom `Info.plist` (`GENERATE_INFOPLIST_FILE: false`) gets **no** `CFBundleIdentifier`, even with
+  `PRODUCT_BUNDLE_IDENTIFIER` set. Add `CFBundleIdentifier = $(PRODUCT_BUNDLE_IDENTIFIER)` and the other standard
+  keys yourself. Without them macOS tracks the app by path, `NSRunningApplication` lookups by bundle ID find
+  nothing, and `UserDefaults` falls back to a domain named after the executable.
+- `NSApp` is nil inside SwiftUI `App.init`. To quit a duplicate there, use `exit(0)`, not `NSApp.terminate`.
 
 ### Swift 6 / macOS Tahoe
 

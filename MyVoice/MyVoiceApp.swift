@@ -13,9 +13,15 @@ struct MyVoiceApp: App {
     init() {
         // Prevent multiple instances. NSApp is still nil while the App initializes, so a
         // second copy exits directly instead of calling NSApp.terminate (which crashed).
-        let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-        if SingleInstance.shouldExit(sameBundleCount: runningApps.count,
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .filter { $0.processIdentifier != myPID }
+        if SingleInstance.shouldExit(otherCopies: others.count,
                                      environment: ProcessInfo.processInfo.environment) {
+            // Say why, so a Debug build launched next to the installed app doesn't vanish silently.
+            let otherPID = others.first?.processIdentifier ?? 0
+            Logger(subsystem: "com.firat.MyVoice", category: "App")
+                .notice("Another MyVoice is already running (pid \(otherPID)); this copy exits")
             exit(0)
         }
     }
@@ -257,20 +263,22 @@ final class AppState: ObservableObject {
                 let fixedText = replacer?.replace(rawText) ?? rawText
                 logger.info("After dictionary: \(fixedText)")
 
-                let blocked = keystrokeAccess.checkBeforePaste() == .missing
-                let copiedOnly = blocked && !fixedText.isEmpty
-                if copiedOnly {
+                let outcome = PasteOutcome.decide(text: fixedText, access: keystrokeAccess.checkBeforePaste())
+                switch outcome.action {
+                case .paste:
+                    paster.paste(fixedText)
+                case .copyOnly:
                     paster.copy(fixedText)
                     logger.error("Paste blocked by macOS: text copied, Cmd+V not sent")
-                } else if !fixedText.isEmpty {
-                    paster.paste(fixedText)
+                case .nothing:
+                    break
                 }
 
                 await MainActor.run {
                     menuBarIcon = "mic.fill"
-                    pasteBlocked = blocked
-                    if copiedOnly { NSSound(named: "Basso")?.play() }
-                    statusText = copiedOnly ? "Copied: press ⌘V to paste" : "Ready"
+                    pasteBlocked = outcome.pasteBlocked
+                    if outcome.playsErrorSound { NSSound(named: "Basso")?.play() }
+                    statusText = outcome.status
                     lastTranscription = fixedText
                     isTranscribing = false
                 }

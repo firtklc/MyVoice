@@ -52,8 +52,13 @@ struct KeystrokeAccessTests {
         #expect(access.checkBeforePaste() == .granted)
     }
 
-    @Test func blockedHelpNamesTheSettingAndTheRestart() {
-        #expect(KeystrokeAccess.blockedHelp.contains("System & App Protection Override"))
-        #expect(KeystrokeAccess.blockedHelp.contains("restart"))
+    /// On macOS 27.3 no setting or restart fixes it, so the help must not send the user there.
+    /// Menu items don't wrap, so it must stay short.
+    @Test func blockedHelpIsHonestAndShort() {
+        let help = KeystrokeAccess.blockedHelp
+        #expect(!help.localizedCaseInsensitiveContains("restart"))
+        #expect(!help.localizedCaseInsensitiveContains("allow MyVoice"))
+        #expect(help.contains("⌘V"))
+        #expect(help.count <= 80)
     }
 }
