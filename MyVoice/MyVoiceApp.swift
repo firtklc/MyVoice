@@ -11,10 +11,12 @@ struct MyVoiceApp: App {
     @StateObject private var appState = AppState()
 
     init() {
-        // Prevent multiple instances
+        // Prevent multiple instances. NSApp is still nil while the App initializes, so a
+        // second copy exits directly instead of calling NSApp.terminate (which crashed).
         let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-        if runningApps.count > 1 {
-            NSApp.terminate(nil)
+        if SingleInstance.shouldExit(sameBundleCount: runningApps.count,
+                                     environment: ProcessInfo.processInfo.environment) {
+            exit(0)
         }
     }
 
@@ -38,6 +40,12 @@ struct MenuBarView: View {
 
     var body: some View {
         Text(appState.statusText)
+        if appState.pasteBlocked {
+            Text("Paste blocked: dictations are only copied. Press ⌘V to paste.")
+            Text(KeystrokeAccess.blockedHelp)
+                .foregroundStyle(.secondary)
+                .font(.caption)
+        }
         Divider()
         if let last = appState.lastTranscription {
             let truncated = last.count > 80 ? String(last.prefix(80)) + "..." : last
@@ -80,6 +88,7 @@ final class AppState: ObservableObject {
     @Published var statusText = "Ready"
     @Published var lastTranscription: String?
     @Published var hotkeyHintText = ""
+    @Published var pasteBlocked = false
     @Published var languagePreference: LanguagePreference = LanguagePreference.load() {
         didSet { languagePreference.save() }
     }
@@ -89,6 +98,7 @@ final class AppState: ObservableObject {
     private var whisperEngine: WhisperEngine?
     private let recorder = Recorder()
     private let paster = Paster()
+    private let keystrokeAccess = KeystrokeAccess()
     private var replacer: DictionaryReplacer?
     private var isTranscribing = false
     private var durationTimer: Timer?
@@ -98,6 +108,7 @@ final class AppState: ObservableObject {
 
     init() {
         loadWhisperEngine()
+        checkKeystrokeAccess()
         loadDictionary()
         setupHotkey()
         updateHotkeyHintText()
@@ -112,6 +123,16 @@ final class AppState: ObservableObject {
             logger.error("Failed to load model: \(error.localizedDescription)")
             statusText = "Error: Model not found"
             menuBarIcon = "exclamationmark.triangle.fill"
+        }
+    }
+
+    private func checkKeystrokeAccess() {
+        if keystrokeAccess.checkAtLaunch() == .granted {
+            pasteBlocked = false
+            logger.info("Keystroke access: granted")
+        } else {
+            pasteBlocked = true
+            logger.error("Keystroke access: missing, asked macOS to list MyVoice; paste will only copy")
         }
     }
 
@@ -236,13 +257,20 @@ final class AppState: ObservableObject {
                 let fixedText = replacer?.replace(rawText) ?? rawText
                 logger.info("After dictionary: \(fixedText)")
 
-                if !fixedText.isEmpty {
+                let blocked = keystrokeAccess.checkBeforePaste() == .missing
+                let copiedOnly = blocked && !fixedText.isEmpty
+                if copiedOnly {
+                    paster.copy(fixedText)
+                    logger.error("Paste blocked by macOS: text copied, Cmd+V not sent")
+                } else if !fixedText.isEmpty {
                     paster.paste(fixedText)
                 }
 
                 await MainActor.run {
                     menuBarIcon = "mic.fill"
-                    statusText = "Ready"
+                    pasteBlocked = blocked
+                    if copiedOnly { NSSound(named: "Basso")?.play() }
+                    statusText = copiedOnly ? "Copied: press ⌘V to paste" : "Ready"
                     lastTranscription = fixedText
                     isTranscribing = false
                 }

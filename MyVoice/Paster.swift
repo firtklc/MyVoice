@@ -2,10 +2,15 @@ import AppKit
 import Carbon
 
 final class Paster: @unchecked Sendable {
-    func paste(_ text: String) {
+    /// Puts the text on the clipboard only. Used when macOS blocks the synthetic Cmd+V.
+    func copy(_ text: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
+    }
+
+    func paste(_ text: String) {
+        copy(text)
 
         // Small delay to ensure clipboard is ready
         Task { @MainActor [self] in
