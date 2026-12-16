@@ -16,7 +16,8 @@ xcodebuild -project MyVoice.xcodeproj -scheme MyVoice -configuration Debug build
 # Run tests
 xcodebuild -project MyVoice.xcodeproj -scheme MyVoice -configuration Debug -destination "platform=macOS" test
 
-# Launch
+# Launch. Quit the installed MyVoice first (killall MyVoice): only one copy runs, and a second
+# launch exits at once (it logs "Another MyVoice is already running" in the App category)
 open $(find ~/Library/Developer/Xcode/DerivedData/MyVoice-*/Build/Products/Debug -name "MyVoice.app" -maxdepth 1)
 ```
 
@@ -36,7 +37,10 @@ KeyboardShortcuts → Recorder → WhisperEngine → DictionaryReplacer → Past
 | Recorder | `MyVoice/Recorder.swift` | AVAudioRecorder, 16kHz mono WAV to temp file |
 | WhisperEngine | `MyVoice/WhisperEngine.swift` | whisper.cpp C API wrapper, singleton, loads GGML model |
 | DictionaryReplacer | `MyVoice/DictionaryReplacer.swift` | Word-boundary regex replacement, JSON config |
-| Paster | `MyVoice/Paster.swift` | NSPasteboard + CGEvent Cmd+V |
+| Paster | `MyVoice/Paster.swift` | NSPasteboard + CGEvent Cmd+V; `copy()` alone when paste is blocked |
+| KeystrokeAccess | `MyVoice/KeystrokeAccess.swift` | `CGPreflightPostEventAccess` / `CGRequestPostEventAccess`: may MyVoice post Cmd+V? |
+| PasteOutcome | `MyVoice/PasteOutcome.swift` | After transcription: paste, copy only, or nothing; status, sound, blocked flag |
+| SingleInstance | `MyVoice/SingleInstance.swift` | Second launch exits with a log line (the test host is exempt) |
 
 ## Key Paths
 
@@ -57,12 +61,22 @@ KeyboardShortcuts → Recorder → WhisperEngine → DictionaryReplacer → Past
 - **whisper.cpp threading:** Never call `whisper_full()` concurrently on the same context — `isTranscribing` flag guards this
 - **dylib install names:** Must match filenames exactly (no version suffixes). Use `install_name_tool -id @rpath/libname.dylib` if adding new libs
 - **Launch:** Always via `open MyVoice.app`, never run the binary directly (macOS permission checks need bundle identity)
+- **Bundle identity:** `MyVoice/Info.plist` must keep `CFBundleIdentifier = $(PRODUCT_BUNDLE_IDENTIFIER)` (custom
+  plist, `GENERATE_INFOPLIST_FILE: false`). Until 2026-12-16 it was missing: macOS tracked MyVoice by file path, the
+  single-instance check never matched, and settings lived in the `MyVoice` defaults domain (now `com.firat.MyVoice`).
+  `BundleIdentityTests` guards it.
+- **macOS 27.3 paste (parked 2026-12-16):** posting Cmd+V needs `kTCCServicePostEvent`. An app added by hand under
+  Privacy & Security → System & App Protection Override is stored by path (`client_type=1`), which the check does not
+  match for a bundled app. `CGRequestPostEventAccess()` is refused outright, and the warning dialog requires
+  `com.apple.developer.assistive-technology` (Apple-granted). Grants made before 27.3 (stored by bundle ID) still work.
+  So MyVoice copies, plays "Basso" and shows "Paste blocked" in the menu. Revisit after the next macOS update.
 
 ## Testing
 
-- 13 unit tests for DictionaryReplacer (Swift Testing framework)
-- 9 unit tests for HotkeyDisplayHelper (Swift Testing framework)
-- 6 unit tests for CursorOverlay/CoordinateConverter (Swift Testing framework)
+- 50 unit tests (Swift Testing framework): DictionaryReplacer 13, HotkeyDisplayHelper 9,
+  CursorOverlay/CoordinateConverter 6, LanguagePreference 6, KeystrokeAccess 6, PasteOutcome 4, SingleInstance 3,
+  BundleIdentity 3
+- Tests run inside the host app, so `Bundle.main` is MyVoice.app; they can run while the installed MyVoice is open
 - System components (Recorder, Paster, WhisperEngine) tested via manual smoke tests
 - TDD required for all pure logic components
 

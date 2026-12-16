@@ -14,7 +14,9 @@ Cmd+Shift+D → Record → whisper.cpp → Dictionary Replace → Auto-Paste
 
 - **Speech engine:** whisper.cpp (large-v3-turbo, GGML format) — local, offline, no data leaves the machine
 - **Custom dictionary:** `~/.myvoice/dictionary.json` — word-boundary regex, case-insensitive
-- **Auto-paste:** Clipboard + CGEvent Cmd+V into the active app
+- **Auto-paste:** Clipboard + CGEvent Cmd+V into the active app. **On macOS 27.3 this is blocked**: posting
+  key events needs a permission a self-built app cannot get (see CLAUDE.md). MyVoice then only copies the text,
+  plays an error sound and says "Paste blocked" in its menu, so you press Cmd+V yourself.
 - **Menu bar:** Shows recording/transcribing state via icon changes
 
 ## Setup
@@ -28,7 +30,8 @@ Cmd+Shift+D → Record → whisper.cpp → Dictionary Replace → Auto-Paste
    }
    ```
 3. Build and run from Xcode
-4. Grant Microphone and Accessibility permissions when prompted
+4. Grant Microphone permission when prompted. Before macOS 27.3, also allow MyVoice under Privacy & Security →
+   Accessibility for auto-paste
 
 ## Tech Stack
 

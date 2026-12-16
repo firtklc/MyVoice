@@ -11,10 +11,18 @@ struct MyVoiceApp: App {
     @StateObject private var appState = AppState()
 
     init() {
-        // Prevent multiple instances
-        let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-        if runningApps.count > 1 {
-            NSApp.terminate(nil)
+        // Prevent multiple instances. NSApp is still nil while the App initializes, so a
+        // second copy exits directly instead of calling NSApp.terminate (which crashed).
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .filter { $0.processIdentifier != myPID }
+        if SingleInstance.shouldExit(otherCopies: others.count,
+                                     environment: ProcessInfo.processInfo.environment) {
+            // Say why, so a Debug build launched next to the installed app doesn't vanish silently.
+            let otherPID = others.first?.processIdentifier ?? 0
+            Logger(subsystem: "com.firat.MyVoice", category: "App")
+                .notice("Another MyVoice is already running (pid \(otherPID)); this copy exits")
+            exit(0)
         }
     }
 
@@ -38,6 +46,12 @@ struct MenuBarView: View {
 
     var body: some View {
         Text(appState.statusText)
+        if appState.pasteBlocked {
+            Text("Paste blocked: dictations are only copied. Press ⌘V to paste.")
+            Text(KeystrokeAccess.blockedHelp)
+                .foregroundStyle(.secondary)
+                .font(.caption)
+        }
         Divider()
         if let last = appState.lastTranscription {
             let truncated = last.count > 80 ? String(last.prefix(80)) + "..." : last
@@ -80,6 +94,7 @@ final class AppState: ObservableObject {
     @Published var statusText = "Ready"
     @Published var lastTranscription: String?
     @Published var hotkeyHintText = ""
+    @Published var pasteBlocked = false
     @Published var languagePreference: LanguagePreference = LanguagePreference.load() {
         didSet { languagePreference.save() }
     }
@@ -89,6 +104,7 @@ final class AppState: ObservableObject {
     private var whisperEngine: WhisperEngine?
     private let recorder = Recorder()
     private let paster = Paster()
+    private let keystrokeAccess = KeystrokeAccess()
     private var replacer: DictionaryReplacer?
     private var isTranscribing = false
     private var durationTimer: Timer?
@@ -98,6 +114,7 @@ final class AppState: ObservableObject {
 
     init() {
         loadWhisperEngine()
+        checkKeystrokeAccess()
         loadDictionary()
         setupHotkey()
         updateHotkeyHintText()
@@ -112,6 +129,16 @@ final class AppState: ObservableObject {
             logger.error("Failed to load model: \(error.localizedDescription)")
             statusText = "Error: Model not found"
             menuBarIcon = "exclamationmark.triangle.fill"
+        }
+    }
+
+    private func checkKeystrokeAccess() {
+        if keystrokeAccess.checkAtLaunch() == .granted {
+            pasteBlocked = false
+            logger.info("Keystroke access: granted")
+        } else {
+            pasteBlocked = true
+            logger.error("Keystroke access: missing, asked macOS to list MyVoice; paste will only copy")
         }
     }
 
@@ -236,13 +263,22 @@ final class AppState: ObservableObject {
                 let fixedText = replacer?.replace(rawText) ?? rawText
                 logger.info("After dictionary: \(fixedText)")
 
-                if !fixedText.isEmpty {
+                let outcome = PasteOutcome.decide(text: fixedText, access: keystrokeAccess.checkBeforePaste())
+                switch outcome.action {
+                case .paste:
                     paster.paste(fixedText)
+                case .copyOnly:
+                    paster.copy(fixedText)
+                    logger.error("Paste blocked by macOS: text copied, Cmd+V not sent")
+                case .nothing:
+                    break
                 }
 
                 await MainActor.run {
                     menuBarIcon = "mic.fill"
-                    statusText = "Ready"
+                    pasteBlocked = outcome.pasteBlocked
+                    if outcome.playsErrorSound { NSSound(named: "Basso")?.play() }
+                    statusText = outcome.status
                     lastTranscription = fixedText
                     isTranscribing = false
                 }
