@@ -30,8 +30,8 @@ struct KeystrokeAccessTests {
         #expect(system.requests == 1)
     }
 
-    /// macOS only applies a new grant after a restart, so a request at launch that the
-    /// user approves later still leaves this run without paste.
+    /// MyVoice assumes macOS applies a new grant only after a restart (unverified on 27.3), so a
+    /// request at launch that the user approves later still leaves this run without paste.
     @Test func launchStaysMissingEvenIfRequestAnswersTrue() {
         let system = FakeSystem(granted: false)
         let access = KeystrokeAccess(preflight: { system.granted }, request: { system.requests += 1; return true })
@@ -52,13 +52,14 @@ struct KeystrokeAccessTests {
         #expect(access.checkBeforePaste() == .granted)
     }
 
-    /// On macOS 27.3 no setting or restart fixes it, so the help must not send the user there.
-    /// Menu items don't wrap, so it must stay short.
-    @Test func blockedHelpIsHonestAndShort() {
+    /// On macOS 27.3 the fix is System & App Protection Override with "Override System
+    /// Protections" (Choose Apps reportedly leaves the check false), then a relaunch, which
+    /// MyVoice assumes a new grant needs. Menu items don't wrap, so it must stay short.
+    @Test func blockedHelpNamesTheFixAndIsShort() {
         let help = KeystrokeAccess.blockedHelp
-        #expect(!help.localizedCaseInsensitiveContains("restart"))
-        #expect(!help.localizedCaseInsensitiveContains("allow MyVoice"))
-        #expect(help.contains("⌘V"))
+        #expect(help.contains("System & App Protection Override"))
+        #expect(help.contains("Override System Protections"))
+        #expect(help.contains("relaunch"))
         #expect(help.count <= 80)
     }
 }

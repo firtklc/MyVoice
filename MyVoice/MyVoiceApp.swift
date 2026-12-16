@@ -138,7 +138,7 @@ final class AppState: ObservableObject {
             logger.info("Keystroke access: granted")
         } else {
             pasteBlocked = true
-            logger.error("Keystroke access: missing, asked macOS to list MyVoice; paste will only copy")
+            logger.error("Keystroke access: missing, asked macOS once (no dialog on 27.3); paste will only copy")
         }
     }
 

@@ -47,12 +47,14 @@ Don't iterate through wrong approaches. 15 minutes of research saves hours of de
 - AppleScript `System Events` → Automation
 - **Synthetic keystrokes** (`CGEvent.post`) → `kTCCServicePostEvent`. Check with `CGPreflightPostEventAccess()`,
   not `AXIsProcessTrusted()`: the two can disagree, and a denied post is dropped with no error. Fail visibly.
-- **macOS 27.3** moved control of other apps to Privacy & Security → System & App Protection Override. An app added
-  there by hand is stored by file path (`client_type=1`), which does not satisfy PostEvent for a bundled app.
-  `CGRequestPostEventAccess()` is refused without a prompt unless the app has Apple's
-  `com.apple.developer.assistive-technology` entitlement. Grants made before 27.3 (stored by bundle ID) keep working.
-  Diagnose with `/usr/bin/log show --info` on subsystem `com.apple.accessibility.per-app-access` and tccd
-  (`kTCCServicePostEvent`). In zsh, bare `log` is a shell builtin.
+- **macOS 27.3** moved control of other apps to Privacy & Security → System & App Protection Override. Add the app
+  with **+** → **Override System Protections**. That writes a `kTCCServiceAccessibility` grant, which also covers
+  PostEvent, but only when it is stored by bundle ID. If System Settings can't read the bundle ID, it quietly falls
+  back to a path row (`client_type=1`) that never matches a bundled app. `CGRequestPostEventAccess()` is refused
+  without a prompt unless the app has Apple's `com.apple.developer.assistive-technology` entitlement. Grants made
+  before 27.3 keep working. Diagnose with `/usr/bin/log show --info` on tccd (`Publishing <TCCDEvent`,
+  `kTCCServicePostEvent`), on process `SecurityPrivacyExtension` ("Fall back to path"), and on subsystem
+  `com.apple.accessibility.per-app-access`. In zsh, bare `log` is a shell builtin.
 
 ### Bundle identity
 
@@ -61,6 +63,10 @@ Don't iterate through wrong approaches. 15 minutes of research saves hours of de
   keys yourself. Without them macOS tracks the app by path, `NSRunningApplication` lookups by bundle ID find
   nothing, and `UserDefaults` falls back to a domain named after the executable.
 - `NSApp` is nil inside SwiftUI `App.init`. To quit a duplicate there, use `exit(0)`, not `NSApp.terminate`.
+- A running process keeps an app's Info.plist as it first read it: `CFBundleCreate` and `Bundle(path:)` return the
+  old copy even after the app is deleted and recopied (spike, macOS 27.3). After an app's bundle ID changes, **quit
+  System Settings before granting permissions**. On 2026-12-16 a System Settings process started before MyVoice had
+  its bundle ID kept granting by path until it was quit (inferred cause: this caching).
 
 ### Swift 6 / macOS Tahoe
 
@@ -96,6 +102,13 @@ First fix attempt didn't work? **STOP.**
 Before modifying code to fix an external behavior, verify the external system works correctly for OTHER inputs. If Spotlight can't find your app AND can't find other new items → system indexing issue, not your app. A restart may be all that's needed.
 
 **Rule:** "Does this problem affect OTHER similar items?" If yes → system-level, not your code. If no → likely your code.
+
+### Check the writer, not only the reader
+
+When a setting doesn't take effect, read the logs of the process that **writes** it, not just the one that checks
+it. On macOS 27.3, ten attempts to fix MyVoice's paste grant watched tccd, which checks the grant. The answer was one
+error line from System Settings, which writes it: `setAccess … Error. Fall back to path`. Before blaming the OS,
+restart every long-running process in the chain, including System Settings.
 
 ### The user's observations are data
 
@@ -164,6 +177,8 @@ When building something that has a comparable tool, compare your output against 
 
 - [ ] Test each system interaction in isolation (standalone script per feature)
 - [ ] Verify all permissions are granted and persist across rebuilds
+- [ ] Grant permissions only once the bundle ID is final, from a freshly started System Settings, and confirm in the
+  tccd log that the grant is stored by bundle ID
 - [ ] Integrate system features one at a time, testing each before adding the next
 
 ### Phase 3: Feature Development
