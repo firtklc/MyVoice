@@ -52,13 +52,13 @@ struct KeystrokeAccessTests {
         #expect(access.checkBeforePaste() == .granted)
     }
 
-    /// On macOS 27.3 no setting or restart fixes it, so the help must not send the user there.
+    /// On macOS 27.3 the fix is System & App Protection Override with "Override System
+    /// Protections" (Choose Apps reportedly leaves the check false), so the help names both.
     /// Menu items don't wrap, so it must stay short.
-    @Test func blockedHelpIsHonestAndShort() {
+    @Test func blockedHelpNamesTheFixAndIsShort() {
         let help = KeystrokeAccess.blockedHelp
-        #expect(!help.localizedCaseInsensitiveContains("restart"))
-        #expect(!help.localizedCaseInsensitiveContains("allow MyVoice"))
-        #expect(help.contains("⌘V"))
+        #expect(help.contains("System & App Protection Override"))
+        #expect(help.contains("Override System Protections"))
         #expect(help.count <= 80)
     }
 }

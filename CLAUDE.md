@@ -65,11 +65,16 @@ KeyboardShortcuts → Recorder → WhisperEngine → DictionaryReplacer → Past
   plist, `GENERATE_INFOPLIST_FILE: false`). Until 2026-12-16 it was missing: macOS tracked MyVoice by file path, the
   single-instance check never matched, and settings lived in the `MyVoice` defaults domain (now `com.firat.MyVoice`).
   `BundleIdentityTests` guards it.
-- **macOS 27.3 paste (parked 2026-12-16):** posting Cmd+V needs `kTCCServicePostEvent`. An app added by hand under
-  Privacy & Security → System & App Protection Override is stored by path (`client_type=1`), which the check does not
-  match for a bundled app. `CGRequestPostEventAccess()` is refused outright, and the warning dialog requires
-  `com.apple.developer.assistive-technology` (Apple-granted). Grants made before 27.3 (stored by bundle ID) still work.
-  So MyVoice copies, plays "Basso" and shows "Paste blocked" in the menu. Revisit after the next macOS update.
+- **macOS 27.3 paste (fixed 2026-12-16):** posting Cmd+V needs `kTCCServicePostEvent`. Grant it under Privacy &
+  Security → System & App Protection Override → **+** → **Override System Protections**. The grant must be stored by
+  bundle ID (`com.firat.MyVoice`): a path row (`client_type=1`) never matches. System Settings keeps an app's old
+  Info.plist for as long as it runs, so after changing MyVoice's bundle ID, Info.plist or signing, **quit System
+  Settings before granting** (`pgrep -l SecurityPrivacyExtension` must print nothing). Check that the tccd
+  `Publishing <TCCDEvent` log line says `identifier_type=Bundle ID` (command in the report). Rebuilds keep the grant.
+  `CGRequestPostEventAccess()` never shows a dialog (that needs Apple's `com.apple.developer.assistive-technology`).
+  Choose Apps reportedly leaves `CGPreflightPostEventAccess()` false, so MyVoice would only copy (untested). Without a
+  grant MyVoice copies, plays "Basso" and shows "Paste blocked". Details:
+  `docs/references/macos-27.3-paste-blocked-report.md`.
 
 ## Testing
 
@@ -138,3 +143,4 @@ Windows rules (evidence in `docs/references/windows-port-spike.md`):
 - `docs/references/macos-dev-lessons-learned.md` — macOS dev checklist
 - `docs/references/whisperkit-macos-research.md` — Speech engine comparison (SpeechAnalyzer vs WhisperKit vs whisper.cpp)
 - `docs/references/windows-port-spike.md` — Windows spike: measurements, Bluetooth mic findings, test-safety and Smart App Control lessons
+- `docs/references/macos-27.3-paste-blocked-report.md` — macOS 27.3 paste failure: evidence, root cause (stale System Settings), fix

@@ -14,9 +14,9 @@ Cmd+Shift+D → Record → whisper.cpp → Dictionary Replace → Auto-Paste
 
 - **Speech engine:** whisper.cpp (large-v3-turbo, GGML format) — local, offline, no data leaves the machine
 - **Custom dictionary:** `~/.myvoice/dictionary.json` — word-boundary regex, case-insensitive
-- **Auto-paste:** Clipboard + CGEvent Cmd+V into the active app. **On macOS 27.3 this is blocked**: posting
-  key events needs a permission a self-built app cannot get (see CLAUDE.md). MyVoice then only copies the text,
-  plays an error sound and says "Paste blocked" in its menu, so you press Cmd+V yourself.
+- **Auto-paste:** Clipboard + CGEvent Cmd+V into the active app. It needs the permission in Setup step 4.
+  Without it, MyVoice only copies the text, plays an error sound and says "Paste blocked" in its menu, so you
+  press Cmd+V yourself.
 - **Menu bar:** Shows recording/transcribing state via icon changes
 
 ## Setup
@@ -30,8 +30,11 @@ Cmd+Shift+D → Record → whisper.cpp → Dictionary Replace → Auto-Paste
    }
    ```
 3. Build and run from Xcode
-4. Grant Microphone permission when prompted. Before macOS 27.3, also allow MyVoice under Privacy & Security →
-   Accessibility for auto-paste
+4. Grant Microphone permission when prompted. For auto-paste, allow MyVoice under Privacy & Security:
+   - **macOS 27.3 and later:** System & App Protection Override → **+** → MyVoice → **Override System Protections**,
+     then restart MyVoice. If you changed MyVoice's bundle ID or signing while System Settings was open, quit System
+     Settings first. Otherwise it saves the grant by file path, and macOS never matches that (see CLAUDE.md).
+   - **Before macOS 27.3:** Accessibility
 
 ## Tech Stack
 
