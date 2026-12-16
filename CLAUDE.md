@@ -66,11 +66,12 @@ KeyboardShortcuts → Recorder → WhisperEngine → DictionaryReplacer → Past
   single-instance check never matched, and settings lived in the `MyVoice` defaults domain (now `com.firat.MyVoice`).
   `BundleIdentityTests` guards it.
 - **macOS 27.3 paste (fixed 2026-12-16):** posting Cmd+V needs `kTCCServicePostEvent`. Grant it under Privacy &
-  Security → System & App Protection Override → **+** → **Override System Protections**. The grant must be stored by
-  bundle ID (`com.firat.MyVoice`): a path row (`client_type=1`) never matches. System Settings keeps an app's old
-  Info.plist for as long as it runs, so after changing MyVoice's bundle ID, Info.plist or signing, **quit System
-  Settings before granting** (`pgrep -l SecurityPrivacyExtension` must print nothing). Check that the tccd
-  `Publishing <TCCDEvent` log line says `identifier_type=Bundle ID` (command in the report). Rebuilds keep the grant.
+  Security → System & App Protection Override → **+** → **Override System Protections**, then relaunch MyVoice. The
+  grant must be stored by bundle ID (`com.firat.MyVoice`): a path row (`client_type=1`) never matches. A System
+  Settings process started before MyVoice had its bundle ID kept writing path rows until it was quit (inferred cause:
+  it kept the old Info.plist). So after a bundle ID change, **quit System Settings before granting**
+  (`pgrep -l SecurityPrivacyExtension` must print nothing). Check that the tccd `Publishing <TCCDEvent` log line says
+  `identifier_type=Bundle ID` (command in the report). Rebuilds with `build.sh` keep the grant (verified).
   `CGRequestPostEventAccess()` never shows a dialog (that needs Apple's `com.apple.developer.assistive-technology`).
   Choose Apps reportedly leaves `CGPreflightPostEventAccess()` false, so MyVoice would only copy (untested). Without a
   grant MyVoice copies, plays "Basso" and shows "Paste blocked". Details:

@@ -8,13 +8,18 @@ kept as written except where marked "updated".
 
 ## 0. Resolution (2026-12-16, 15:31)
 
-**Root cause:** System Settings held an out-of-date copy of MyVoice's Info.plist; this was not a macOS policy.
-System Settings and its Privacy & Security process (`SecurityPrivacyExtension`, pid 14459) ran from 13:37:47 until about
-15:30. Its adds at 14:05 and 14:11 loaded MyVoice.app while the app still had no `CFBundleIdentifier`, and it kept that
-copy. MyVoice got its bundle ID at 14:17:56 (first tccd subject `com.firat.MyVoice`), but every later add (14:20, 14:22,
-14:37, 14:45) still saw no bundle ID. The bundle-ID grant then failed inside System Settings, and the pane wrote a path
-row instead. tccd identifies a bundled app by bundle ID, or by executable path when it has none, so the row for
-`/Applications/MyVoice.app` never matched.
+**Root cause:** a long-running System Settings process, not a macOS policy. System Settings and its Privacy & Security
+process (`SecurityPrivacyExtension`, pid 14459) ran from 13:37:47 until about 15:30. Its adds at 14:05 and 14:11 read
+MyVoice.app while the app still had no `CFBundleIdentifier`. MyVoice got its bundle ID at 14:17:56 (first tccd subject
+`com.firat.MyVoice`), but every later add (14:20, 14:22, 14:37, 14:45) still failed the bundle-ID grant inside System
+Settings, and the pane wrote a path row instead. tccd identifies a bundled app by bundle ID, or by executable path when
+it has none, so the row for `/Applications/MyVoice.app` never matched. Quitting System Settings cured it.
+*Inference (strongly supported, not observed directly):* the process kept the Info.plist it had first read, with no
+bundle ID. The spike below shows that behaviour in another process.
+
+**Naming:** sections 1–11 call the global option "Bypass System Protections". Its English label is "Override System
+Protections" (Turkish "Sistem Korumalarını Geçersiz Kıl"). "Bypass System Protections" is a Full Disk Access label.
+Attempts 3, 4 and 10 used the right option; the stale System Settings process was what failed.
 
 **Evidence**
 - On every add, System Settings logged:
@@ -43,6 +48,8 @@ row instead. tccd identifies a bundled app by bundle ID, or by executable path w
    `<TCCDEvent: type=Modify, service=kTCCServiceAccessibility, identifier_type=Bundle ID, identifier=com.firat.MyVoice>`.
 4. Relaunch MyVoice. It logged `Keystroke access: granted`; a dictation at 15:34:59 posted ⌘V (`authValue=2`) and
    pasted.
+5. Rebuild check (15:57): `build.sh` rebuilt and reinstalled MyVoice (new signature). After a relaunch it logged
+   `Keystroke access: granted` again, and tccd allowed PostEvent (`authValue=2`). The grant survives rebuilds.
 
 **Still true:** `CGRequestPostEventAccess()` never shows a dialog without Apple's assistive-technology entitlement, so
 the pane is the only way to grant. TypeWhisper's 27.3 beta tests report that "Choose Apps" grants leave
@@ -50,6 +57,9 @@ the pane is the only way to grant. TypeWhisper's 27.3 beta tests report that "Ch
 here).
 
 ## 1. Summary
+
+*Updated: superseded by section 0. "Nothing we tried" held only until System Settings was restarted; the path rows
+came from its fallback.*
 
 MyVoice is a self-built macOS menu-bar dictation app. It records speech, transcribes it locally with whisper.cpp,
 puts the text on the clipboard, and pastes it by posting a synthetic ⌘V with `CGEvent`. On macOS 27.3 the paste
@@ -222,7 +232,7 @@ kTCCServiceAccessibility | org.p0deje.Maccy          | 0           | 2          
 | # | Hypothesis | Status | Basis |
 |---|---|---|---|
 | H1 | Without `CFBundleIdentifier` macOS tracks the app by path, and the grant can't match. | **True, half the fix** (updated). The bundle ID was needed; H10 was the other half. | 5.1, 5.6, §0 |
-| H2 | On 27.3, PostEvent is its own permission and the app must request it. | **True but blocked.** The request is refused without a prompt. | 5.1, 5.5 |
+| H2 | On 27.3, PostEvent is its own permission and the app must request it. | **Half right** (updated). PostEvent is its own service, but no request is needed: the pane's Accessibility grant covers it. The request itself shows no dialog. | 5.1, 5.5, §0 |
 | H3 | System Settings stores hand-added apps by path, while tccd looks a bundled app up by bundle ID, so they never match. | **Half right** (updated). Path rows never match a bundled app, but the pane writes one only when it can't read the bundle ID (H10). | 5.2, 5.3, 5.6, §0 |
 | H4 | Two LaunchServices registrations with the same bundle ID (the DerivedData copy) make the pane fall back to path. | **Refuted.** After unregistering the duplicate, remove/re-add still gave `client_type=1`. | 5.6 |
 | H5 | A stale cache in tccd or the client. | **Refuted** as the main cause. Fresh processes, `tccutil reset` and restarting the warning agent changed nothing. A reboot was **not** tried. *Updated:* the stale cache was in System Settings, which was never restarted (H10). | §7, §0 |
@@ -247,12 +257,12 @@ kTCCServiceAccessibility | org.p0deje.Maccy          | 0           | 2          
 | 9 | Delete `axAuthWarnRecentlyDeniedApplications` (Terminal with Full Disk Access). Reset, remove/re-add, relaunch. | Same: `notEntitled` → `recentlyDenied via=bundle`; PostEvent denied. |
 | 10 | Unregister the DerivedData duplicate (`lsregister -u`). Remove/re-add with Bypass. Relaunch. | Row still `client_type=1`; denied. |
 
-## 8. Current state (updated 15:35)
+## 8. Current state (updated 15:57)
 
 - Fixed. The path row was deleted at 15:29:21. The new grant ("Override System Protections", 15:31:21) is stored by
-  bundle ID, and a dictation at 15:34 pasted.
-- `main` (PR #12) ships the bundle ID, the PostEvent check, and the copy-only fallback with a visible message. That
-  message's text ("No setting changes that yet") is now out of date.
+  bundle ID, a dictation at 15:34 pasted, and the grant survived a rebuild with `build.sh` at 15:57.
+- `main` ships the bundle ID, the PostEvent check, and the copy-only fallback with a visible message (PR #12). PR #13
+  changes that message from "No setting changes that yet" to the fix.
 
 ## 9. Constraints
 
@@ -302,6 +312,9 @@ of MyVoice's Info.plist in System Settings (H10). (3) Yes, when the row is store
 /usr/bin/log show --info --last 10m --predicate 'process == "tccd" AND eventMessage CONTAINS "PostEvent"'
 /usr/bin/log show --info --last 10m --predicate 'subsystem == "com.apple.accessibility.per-app-access"'
 /usr/bin/log show --info --last 10m --predicate 'process == "tccd" AND eventMessage CONTAINS "Publishing <TCCDEvent"'
+
+# The query that found the root cause (added): System Settings giving up on the bundle-ID grant
+/usr/bin/log show --last 10m --predicate 'process == "SecurityPrivacyExtension" AND eventMessage CONTAINS "Fall back to path"'
 
 # TCC rows (needs Full Disk Access, e.g. from Terminal)
 sqlite3 "file:/Library/Application Support/com.apple.TCC/TCC.db?mode=ro" \

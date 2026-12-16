@@ -64,8 +64,9 @@ Don't iterate through wrong approaches. 15 minutes of research saves hours of de
   nothing, and `UserDefaults` falls back to a domain named after the executable.
 - `NSApp` is nil inside SwiftUI `App.init`. To quit a duplicate there, use `exit(0)`, not `NSApp.terminate`.
 - A running process keeps an app's Info.plist as it first read it: `CFBundleCreate` and `Bundle(path:)` return the
-  old copy even after the app is deleted and recopied. After changing an app's bundle ID, Info.plist or signing,
-  **quit System Settings before granting permissions**, or it grants by path (MyVoice, macOS 27.3, 2026-12-16).
+  old copy even after the app is deleted and recopied (spike, macOS 27.3). After an app's bundle ID changes, **quit
+  System Settings before granting permissions**. On 2026-12-16 a System Settings process started before MyVoice had
+  its bundle ID kept granting by path until it was quit (inferred cause: this caching).
 
 ### Swift 6 / macOS Tahoe
 

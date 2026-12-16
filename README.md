@@ -32,8 +32,8 @@ Cmd+Shift+D → Record → whisper.cpp → Dictionary Replace → Auto-Paste
 3. Build and run from Xcode
 4. Grant Microphone permission when prompted. For auto-paste, allow MyVoice under Privacy & Security:
    - **macOS 27.3 and later:** System & App Protection Override → **+** → MyVoice → **Override System Protections**,
-     then restart MyVoice. If you changed MyVoice's bundle ID or signing while System Settings was open, quit System
-     Settings first. Otherwise it saves the grant by file path, and macOS never matches that (see CLAUDE.md).
+     then relaunch MyVoice. If MyVoice's bundle ID changed while System Settings was open, quit System Settings
+     first. Otherwise it may save the grant by file path, which macOS never matches (see CLAUDE.md).
    - **Before macOS 27.3:** Accessibility
 
 ## Tech Stack
