@@ -93,7 +93,9 @@ sealed class MicKeeper(Func<string?> defaultMicId, Func<string, IAudioSource> cr
         if (_held != held) return; // already replaced or closed
         Log.Info($"kept mic closed: {error?.Message ?? "it stopped"}"); // AirPods back in the case
         Drop(held);
-        _nextCheck = now(); // another mic may be the default now
+        // Look again soon (another mic may be the default now), but not at once: a stream that stops right after
+        // opening would otherwise be reopened on every tick. A device notification still checks immediately.
+        _nextCheck = now() + RetrySeconds;
     }
 
     void Drop(Held held)

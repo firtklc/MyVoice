@@ -204,6 +204,21 @@ public class MicKeeperTests
     }
 
     [Fact]
+    public void AStreamThatKeepsStoppingIsNotReopenedOnEveryTick()
+    {
+        // Code review finding: a mic that opens and then stops at once (still connecting, or a driver glitch) was
+        // reopened on the very next 50 ms tick, forever, logging twice each time.
+        _defaultMic = "airpods";
+        var keeper = Make();
+        for (var end = _now + 3; _now < end - 1e-9; _now += 0.05)
+        {
+            keeper.Poll();
+            if (keeper.IsOpen) { Latest.RaiseStopped(new IOException("device invalidated")); Pump(); }
+        }
+        Assert.InRange(_opened.Count, 2, 3 / MicKeeper.RetrySeconds + 1);
+    }
+
+    [Fact]
     public void AStopFromAReplacedStreamIsIgnored()
     {
         _defaultMic = "airpods";
