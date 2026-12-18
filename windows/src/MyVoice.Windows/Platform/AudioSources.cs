@@ -34,10 +34,12 @@ sealed class MicOpenException(string message, Exception? inner = null) : Excepti
     };
 }
 
-/// <summary>The system default microphone, opened fresh for every recording so a newly connected mic is used.</summary>
-sealed class MicSource : IAudioSource
+/// <summary>A microphone: the given endpoint, or the default one at the moment it starts (so a dictation uses a
+/// newly connected mic, and the same one <see cref="MicKeeper"/> holds open).</summary>
+sealed class MicSource(string? deviceId = null) : IAudioSource
 {
     WasapiRecorder? _recorder;
+    MMDevice? _device;
 
     public string DeviceName { get; private set; } = "";
     public event SamplesHandler? Samples;
@@ -45,9 +47,10 @@ sealed class MicSource : IAudioSource
 
     public void Start()
     {
+        _device = AudioDevices.Get(deviceId ?? AudioDevices.DefaultMicId() ?? throw new MicOpenException("No microphone found"));
         // Windows converts the device format to 16 kHz mono (AutoConvertPcm). 20 ms buffers keep the
         // readiness window steady; the 100 ms default makes it flicker between 4 and 5 blocks.
-        _recorder = new WasapiRecorderBuilder().WithFormat(new WaveFormat(CapturedAudio.SampleRate, 16, 1)).WithBufferLength(20).Build();
+        _recorder = new WasapiRecorderBuilder().WithDevice(_device).WithFormat(new WaveFormat(CapturedAudio.SampleRate, 16, 1)).WithBufferLength(20).Build();
         DeviceName = _recorder.DeviceFriendlyName;
         _recorder.DataAvailable += (buffer, flags, _, _) =>
         {
@@ -63,7 +66,11 @@ sealed class MicSource : IAudioSource
 
     public void Stop() => _recorder?.StopRecording();
 
-    public void Dispose() => _recorder?.Dispose();
+    public void Dispose()
+    {
+        _recorder?.Dispose();
+        _device?.Dispose();
+    }
 }
 
 /// <summary>

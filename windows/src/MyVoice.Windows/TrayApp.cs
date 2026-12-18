@@ -48,6 +48,8 @@ sealed class TrayApp : ApplicationContext
     readonly SessionStateMachine _machine = new();
     readonly DictionaryReplacer _dictionary;
     readonly Recorder _recorder;
+    readonly MicKeeper? _micKeeper;
+    readonly IDisposable? _deviceWatch;
     readonly Paster _paster = new();
     readonly Sounds _sounds = new();
     readonly GlobalHotkey _hotkeys = new();
@@ -95,6 +97,12 @@ sealed class TrayApp : ApplicationContext
         _recorder.TimedOut += session => Execute(_machine.MicTimedOut(session));
         _recorder.Lost += session => Execute(_machine.MicLost(session));
         _recorder.Captured += OnAudioCaptured;
+
+        if (!Simulating) // a simulated dictation must not hold the real mic
+        {
+            _micKeeper = new MicKeeper(AudioDevices.DefaultMicId, id => new MicSource(id), action => ui.Post(_ => action(), null), () => Now);
+            _deviceWatch = AudioDevices.Watch(_micKeeper.DevicesChanged);
+        }
 
         _hotkeys.Pressed += id => Execute(id == EscId ? _machine.EscPressed() : _machine.HotkeyPressed());
         _dictationHotkey = new DictationHotkey(_hotkeys, DictateId);
@@ -162,7 +170,7 @@ sealed class TrayApp : ApplicationContext
                 }
                 catch (MicOpenException e)
                 {
-                    Log.Warn($"session {session}: {e.Message} ({e.InnerException?.Message})");
+                    Log.Warn($"session {session}: {e.Message}{(e.InnerException is { } inner ? $" ({inner.Message})" : "")}");
                     Execute(_machine.MicOpenFailed(session, e.Message)); // queued behind this list's RegisterEsc
                 }
                 break;
@@ -276,6 +284,7 @@ sealed class TrayApp : ApplicationContext
     void OnTick()
     {
         _recorder.Poll();
+        _micKeeper?.Poll();
         _overlay.Tick(_recorder.TakeLevel());
         if (Simulating) DriveSimulation();
         if (_note is not null && Now > _noteUntil) _note = null;
@@ -444,6 +453,8 @@ sealed class TrayApp : ApplicationContext
             _overlay.Dispose();
             _hotkeys.Dispose();
             _recorder.Dispose();
+            _deviceWatch?.Dispose();
+            _micKeeper?.Dispose();
             _sounds.Dispose();
             if (_engine is not null) await _engine.DisposeAsync(); // safe: the state machine never exits mid-transcription
         }

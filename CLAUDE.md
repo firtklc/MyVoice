@@ -107,6 +107,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1             # publish → %LO
 | DictionaryReplacer | `Core/DictionaryReplacer.cs` | DictionaryReplacer.swift (Swift tests ported) |
 | MicReadiness / CaptureBuffer | `Core/MicReadiness.cs` | — (Windows-only: cold Bluetooth mic) |
 | Recorder / MicSource | `Platform/Recorder.cs`, `Platform/AudioSources.cs` | Recorder.swift — NAudio 3.1 WASAPI, 16 kHz mono |
+| MicKeeper / AudioDevices | `Platform/MicKeeper.cs`, `Platform/AudioDevices.cs` | — (Windows-only: holds a Bluetooth mic in headset mode between dictations) |
 | WhisperEngine | `Platform/WhisperEngine.cs` | WhisperEngine.swift — Whisper.net, Vulkan runtime |
 | Paster | `Platform/Paster.cs` | Paster.swift — clipboard + SendInput Ctrl+V |
 | GlobalHotkey / DictationHotkey | `Platform/GlobalHotkey.cs`, `Platform/DictationHotkey.cs` | KeyboardShortcuts — RegisterHotKey; suspend/change/resume for Settings |
@@ -124,6 +125,11 @@ Windows rules (evidence in `docs/references/windows-port-spike.md`):
   SWP_NOACTIVATE — never a Form, never `Activate()`/`TopMost = true` (that one activates).
 - **"Speak now" only once audio flows** (`MicReadiness`: ≥90 % of real time over 0.5 s, 15 s timeout) — AirPods
   deliver nothing for up to ~11 s after the mic opens. **Keep recording 0.8 s after stop** (Bluetooth latency).
+- **The mic stays open while one is connected** (`MicKeeper`). AirPods leave headset mode ~15–30 s after the last
+  stream closes and need ~10 s to come back.
+  - The kept stream only shows that the mic is alive: never buffer, save or log its audio.
+  - Each dictation still opens its own stream on the same default mic (Console role).
+  - The keeper is off under `--simulate`, so tests never hold the real mic.
 - **Silence gate:** recordings peaking below −45 dBFS never reach Whisper, which turns silence into "Thank you.".
 - **Threading:** state lives on the UI thread; the audio callback only appends to locked buffers; completions come
   back via `SynchronizationContext.Post`, never `Invoke`.

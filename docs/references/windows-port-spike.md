@@ -53,6 +53,41 @@ ones. A level meter that shows the *latest* block therefore read 0.000 on all 17
 was complete (−9 dBFS peak), so the overlay's bars never moved. The meter now takes the loudest sample since the UI
 last read it, and empty callbacks are dropped. A WAV test source that always sends full blocks can't show this.
 
+## Keeping the mic open (2026-12-18)
+
+**UAT symptom.** After a dictation or two, the next one waited ~10 s for the chime, and once it gave up ("Mic not
+delivering audio"). The log showed that what decided it was how long the mic had been closed:
+
+| Mic closed for | Ready after |
+|---|---|
+| ~5 s, ~14 s | 1.2 s |
+| ~20 s | never (15 s timeout) |
+| ~31 s, 2.5 min, 4 min | 10.2–10.5 s |
+
+Windows takes the AirPods out of headset mode some 15–30 s after the last stream closes. Reopening during that switch
+can fail outright.
+
+**Spike.** A throwaway program held the default mic open from the moment the AirPods left the case:
+- **Taking them out fires Core Audio endpoint notifications:** the capture endpoint goes Active and the default
+  capture device changes. The mic opened within a second and delivered audio after 1.4–2.0 s, not 10 s.
+- **Held open for ~4 min,** including 1-minute silences, it delivered 100 % of real time throughout. Speech peaked at
+  −6 to −18 dBFS; silence measured ≈ −90 dBFS.
+- **MyVoice's own per-dictation stream,** opened beside it, was ready after 0.5 s (the readiness window), 4 times out
+  of 4.
+- **Back in the case,** the stream stops with AUDCLNT_E_DEVICE_INVALIDATED (0x88890004) and there is no default mic.
+  The next take-out reopens cleanly.
+
+**The app.** `MicKeeper` does the same thing.
+- **UAT:** every dictation was ready after 0.5 s, including after gaps of 2.5 min and 5 s after a reconnect.
+- **Mid-connection,** the AirPods refuse an open for a moment with the same "device disconnected or reconfigured"
+  error, so the keeper retries after 1 s; with the first, 5 s retry interval, a reconnect waited 5 s.
+- **Costs:**
+  - the headset stays in headset mode, so anything played through it has phone quality;
+  - the AirPods drain roughly as on a call (Apple rates AirPods Pro 2 at 4.5 h talk time vs 6 h listening);
+  - Windows shows its mic-in-use icon while the mic is open.
+- **Not measured:** sleep and wake with the AirPods connected. The keeper reopens a stream that has been silent for
+  5 s after delivering audio.
+
 ## Lessons for testing on a live desktop
 
 - **Tests that press keys can type into whatever the user is doing.** An end-to-end test focused its window, but by
