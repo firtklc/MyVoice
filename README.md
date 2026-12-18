@@ -68,10 +68,20 @@ Ctrl+Shift+D → wait for the chime → speak → Ctrl+Shift+D → Whisper (GPU,
 - **Setup:** put `ggml-large-v3-turbo.bin` in `%USERPROFILE%\.myvoice\models\` and your `dictionary.json` in
   `%USERPROFILE%\.myvoice\`, then run `powershell -ExecutionPolicy Bypass -File windows\build.ps1` and start
   MyVoice from the Start menu. It lives in the notification area (pin the icon so it stays visible).
-- **Bluetooth headsets:** AirPods take up to ~10 s to switch into headset mode when the mic opens. MyVoice waits
-  for audio to really flow before the chime, so nothing is lost; speak after the chime. A wired/USB mic starts at once.
+- **Bluetooth headsets (AirPods):** MyVoice keeps the mic open while one is connected.
+  - **Why:** the headset stays in mic mode, so each dictation starts at once. Otherwise AirPods leave mic mode
+    within ~30 s and take ~10 s to switch back.
+  - **What you see:** taking them out of the case opens the mic within ~2 s, and putting them back closes it. Windows
+    shows its mic-in-use icon in the meantime.
+  - **Privacy:** MyVoice keeps no audio outside a dictation.
+  - **Sound quality:** sound played through the headset is phone quality while the mic is open. Use other speakers if
+    that matters.
+  - **Timing:** MyVoice waits for audio to really flow before the chime, so speak after the chime.
 - **Limits:** paste can't reach apps running as Administrator. Esc cancels a recording and is unavailable to other
   apps while you're recording. The dictation shortcut overrides the same shortcut in other apps (Ctrl+Shift+D:
-  VS Code's Run and Debug, Chrome's bookmark-all-tabs) — pick another in Settings if you need those.
+  VS Code's Run and Debug, Chrome's bookmark-all-tabs). Pick another in Settings if you need those.
+- **More than one keyboard layout:** Windows' own Ctrl+Shift layout switch can flip the layout when you press
+  Ctrl+Shift+D. Pick a shortcut without Shift (e.g. Ctrl+.), or turn the switch off under Settings › Time & language
+  › Typing › Advanced keyboard settings.
 - **Logs:** `%USERPROFILE%\.myvoice\logs\myvoice.log` (tray menu → Open log folder). Timings only; transcripts are
   logged only with `"debug": true` in `%USERPROFILE%\.myvoice\settings.json`.
